@@ -8,6 +8,56 @@ This chart deploys QALITA Platform on a Kubernetes cluster using the Helm packag
 
 # Quick Start
 
+## To chart 3.2.6 — platform 3.3.1
+
+The image defaults move from platform 3.2.1 to 3.3.1: `backend.image.tag` and
+`frontend.image.tag` to `3.3.1`, `worker.image.tag` to `cli` `3.2.3`, and
+`doc.image.tag` to `3.2.4`; `appVersion` follows. If you pin the images in your
+own `values.yaml`, move the four tags there. This range includes 3.2.3, which
+closes a critical flaw: accounts created by Microsoft, Google or Apple could be
+opened with their own e-mail address as password.
+
+Before you upgrade:
+
+- **Worker tokens.** The backend now enforces the expiry and the revocation of
+  API tokens: a worker needs the latest API token of its user. List the expired
+  ones, and replace those your workers use:
+
+  ```sql
+  select u.login, t.type, t.expire_at
+  from tokens t join users u on u.id = t.user_id
+  where t.type = 'api' and t.expire_at < now();
+  ```
+
+- **SSO accounts.** The upgrade removes the password of the Microsoft, Google
+  and Apple accounts and deletes their tokens. A worker that runs with the API
+  token of such a user needs a new one.
+- **SSO redirect URLs.** `MICROSOFT_REDIRECT_URL`, `GOOGLE_OAUTH_REDIRECT_URL`
+  and `APPLE_OAUTH_REDIRECT_URL` must end with `/<provider>/callback` on the
+  host that serves the backend.
+- **Multi-tenant Microsoft applications.** Existing accounts are no longer
+  matched by e-mail address: their users get `error=account_exists` until an
+  administrator sets their `external_id` (`microsoft:<tid>:<oid>`).
+- **LDAP.** A user in several mapped groups now gets the most privileged role.
+- **Audit.** The platform 3.2.3 release notes give the query that lists the
+  password sign-ins of SSO accounts. Run it before the upgrade.
+
+Users sign in again once. The backend applies its database migrations when it
+starts.
+
+Jobs recorded before 3.3.1 may carry shifted dates. To review the correction,
+then apply it, run this in the backend pod. `--since` is when the first 3.3.1
+backend pod started, for example `2026-12-23T10:00:00Z`:
+
+```bash
+PYTHONPATH=/app python /app/routines/repair_job_dates.py --since <date>
+PYTHONPATH=/app python /app/routines/repair_job_dates.py --since <date> --apply
+```
+
+To roll back, downgrade the schema first, from a 3.3.1 backend pod (`alembic
+-c /app/alembic/alembic.ini downgrade r20261025_asset_uploader`), then pin the
+3.2.1 tags. The passwords and tokens removed by the upgrade do not come back.
+
 ## To chart 3.2.5 — platform 3.2.1
 
 Platform 3.2.1 is a security release. The image defaults move to it:
@@ -315,7 +365,7 @@ upstream and can be restored to the client registry on request.
 | frontend.webPackPolling | bool | `false` | Prevent webpack to update its compiled content, used only in dev mode |
 | frontend.mode | string | `production` | The running mode of the platform, can be <DEV/PROD/DEMO> |
 | frontend.image.repository | string | `ghcr.io/qalita/platform-frontend` | QALITA Frontend Image Repository |
-| frontend.image.tag | string | `3.2.1` | QALITA Frontend Image Tag |
+| frontend.image.tag | string | `3.3.1` | QALITA Frontend Image Tag |
 | frontend.image.pullPolicy | string | `Always` | QALITA Frontend Image Pull Policy |
 | frontend.replicaCount | int | `1` | QALITA Frontend Replica Count |
 | frontend.service.type | string | `ClusterIP` | QALITA Frontend Service Type |
@@ -347,7 +397,7 @@ upstream and can be restored to the client registry on request.
 | backend.api.host | string | `0.0.0.0` | Ip address Backend is exposed to |
 | backend.api.worker | int | `1` | Number of API processes. Keep at 1: the workers' gRPC registry lives in the API process, extra processes answer 503 "No worker available" (qalita/platform#189; the backend ignores any other value since that fix) |
 | backend.image.repository | string | `ghcr.io/qalita/platform-backend` | QALITA Backend Image Repository |
-| backend.image.tag | string | `3.2.1` | QALITA Backend Image Tag |
+| backend.image.tag | string | `3.3.1` | QALITA Backend Image Tag |
 | backend.image.pullPolicy | string | `Always` | QALITA Backend Image Pull Policy |
 | backend.replicaCount | int | `1` | QALITA Backend Replica Count. Keep at 1, for the same reason as `backend.api.worker` |
 | backend.service.type | string | `ClusterIP` | QALITA Backend Service Type |
@@ -385,7 +435,7 @@ upstream and can be restored to the client registry on request.
 | worker.mode | string | `worker` | Qalita Worker mode <job/worker> |
 | worker.token | string | `changeme` | Qalita Worker API Token |
 | worker.image.repository | string | `ghcr.io/qalita/cli` | QALITA Worker image (GitHub Container Registry) |
-| worker.image.tag | string | `3.2.1` | QALITA Worker Image Tag |
+| worker.image.tag | string | `3.2.3` | QALITA Worker Image Tag |
 | worker.image.pullPolicy | string | `IfNotPresent` | QALITA Worker Image Pull Policy |
 | worker.replicaCount | int | `1` | QALITA Worker Replica Count |
 | worker.deployment.extraEnv | list | `[]` | QALITA Worker Deployment Environment Variables, format : `- name: QALITA_ENV value: "PROD"` |
@@ -400,7 +450,7 @@ upstream and can be restored to the client registry on request.
 |-----|------|---------|-------------|
 | doc.enabled | bool | `true` | Enabling doc deployment |
 | doc.image.repository | string | `ghcr.io/qalita/documentation` | QALITA Doc Image Repository |
-| doc.image.tag | string | `3.2.2` | QALITA Doc Image Tag |
+| doc.image.tag | string | `3.2.4` | QALITA Doc Image Tag |
 | doc.image.pullPolicy | string | `Always` | QALITA Doc Image Pull Policy |
 | doc.replicaCount | int | `1` | QALITA Doc Replica Count |
 | doc.service.type | string | `ClusterIP` | QALITA Doc Service Type |
