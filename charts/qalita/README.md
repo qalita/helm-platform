@@ -20,13 +20,15 @@ opened with their own e-mail address as password.
 Before you upgrade:
 
 - **Worker tokens.** The backend now enforces the expiry and the revocation of
-  API tokens: a worker needs the latest API token of its user. List the expired
-  ones, and replace those your workers use:
+  API tokens: a worker needs the latest API token of its user. List the tokens
+  that are still valid, and regenerate the token of every worker whose user is
+  not in the list. Expired tokens may already be deleted, so do not look for
+  them in the table.
 
   ```sql
-  select u.login, t.type, t.expire_at
+  select u.login, u.account_type, t.expire_at
   from tokens t join users u on u.id = t.user_id
-  where t.type = 'api' and t.expire_at < now();
+  where t.type = 'api' and t.expire_at > now();
   ```
 
 - **SSO accounts.** The upgrade removes the password of the Microsoft, Google
